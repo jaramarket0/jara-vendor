@@ -163,7 +163,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Welcome! please enter your details.',
+                  'Welcome! Please enter your details.',
                   style: TextStyle(fontSize: 16, color: Colors.grey),
                 ),
                 const SizedBox(height: 32),
@@ -333,37 +333,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.info_outline, color: Colors.grey),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: Text(
-                          'Are you a client looking to book an appointment',
-                          style: TextStyle(fontSize: 14, color: Colors.grey),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () {},
-                  child: const Text(
-                    'Go to Qwik Reserve for client',
-                    style: TextStyle(
-                      color: Color(0xFFFF9800),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+                // Removed: the same "Qwik Reserve" panel that was on the
+                // login screen -- a different product's copy, with a button
+                // that did nothing.
               ],
             ),
           ),

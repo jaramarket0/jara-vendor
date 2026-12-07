@@ -148,7 +148,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Welcome Back! please enter your details.',
+                  'Welcome back! Please enter your details.',
                   style: TextStyle(fontSize: 16, color: Colors.grey),
                 ),
                 const SizedBox(height: 32),
@@ -234,7 +234,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: 16.0),
                       child: Text(
-                        'or sign In with',
+                        'or sign in with',
                         style: TextStyle(color: Colors.grey),
                       ),
                     ),
@@ -287,37 +287,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.info_outline, color: Colors.grey),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: Text(
-                          'Are you a client looking to book an appointment',
-                          style: TextStyle(fontSize: 14, color: Colors.grey),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () {},
-                  child: const Text(
-                    'Go to Qwik Reserve for client',
-                    style: TextStyle(
-                      color: Color(0xFFFF9800),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+                // Removed: an "Are you a client looking to book an
+                // appointment / Go to Qwik Reserve" panel. Qwik Reserve is a
+                // different product entirely -- leftover template copy. Its
+                // button did nothing (onPressed: () {}), so it offered a
+                // vendor a dead link to a service that is not ours.
               ],
             ),
           ),

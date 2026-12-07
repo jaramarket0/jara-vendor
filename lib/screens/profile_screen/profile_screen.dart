@@ -345,6 +345,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
     controller.fetchUserProfileByCondition();
   }
 
+  /// Ask before signing out.
+  ///
+  /// Signing out is one tap from the profile list and costs a vendor their
+  /// session: they have to find their password again mid-shift, possibly
+  /// with orders waiting. A confirm step is cheap next to that.
+  Future<void> _confirmLogOut() async {
+    final leaving = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Log out?',
+          style: TextStyle(
+              fontFamily: 'Poppins', fontWeight: FontWeight.w700),
+        ),
+        content: const Text(
+          "You'll need your email and password to sign back in.",
+          style: TextStyle(fontFamily: 'Poppins', fontSize: 14, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Stay signed in',
+                style: TextStyle(fontFamily: 'Poppins')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Log out',
+                style: TextStyle(
+                    fontFamily: 'Poppins', fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (leaving == true) controller.logOut();
+  }
+
   @override
   Widget build(BuildContext context) {
     //    final imageUrl = this.imageUrl;
@@ -827,44 +866,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         ],
                                       ),
                                     ),
-                                    const SizedBox(height: 16),
-                                    GestureDetector(
-                                      onTap: () {
-                                        Get.toNamed(
-                                          AppRoutes.referralS,
-                                          arguments:
-                                              controller.data.referralCode,
-                                        );
-                                      },
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              SvgPicture.asset(
-                                                'assets/referral.svg',
-                                                semanticsLabel: 'Dart Logo',
-                                                height: 20,
-                                                width: 20,
-                                              ),
-                                              const SizedBox(width: 5),
-                                              const Text(
-                                                'Refer and Earn',
-                                                style: TextStyle(
-                                                  fontSize: 14,
-                                                  fontFamily: 'Poppins',
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          //
-                                        ],
-                                      ),
-                                    ),
+                                    // Refer and Earn is hidden for now.
+                                    // The screen, its controller and the
+                                    // route are all still in place -- delete
+                                    // this comment block to bring it back.
+                                    // const SizedBox(height: 16),
+                                    // GestureDetector(
+                                    //   onTap: () {
+                                    //     Get.toNamed(
+                                    //       AppRoutes.referralS,
+                                    //       arguments:
+                                    //           controller.data.referralCode,
+                                    //     );
+                                    //   },
+                                    //   child: Row(
+                                    //     mainAxisAlignment:
+                                    //         MainAxisAlignment.spaceBetween,
+                                    //     children: [
+                                    //       Row(
+                                    //         crossAxisAlignment:
+                                    //             CrossAxisAlignment.start,
+                                    //         children: [
+                                    //           SvgPicture.asset(
+                                    //             'assets/referral.svg',
+                                    //             semanticsLabel: 'Dart Logo',
+                                    //             height: 20,
+                                    //             width: 20,
+                                    //           ),
+                                    //           const SizedBox(width: 5),
+                                    //           const Text(
+                                    //             'Refer and Earn',
+                                    //             style: TextStyle(
+                                    //               fontSize: 14,
+                                    //               fontFamily: 'Poppins',
+                                    //               fontWeight: FontWeight.w600,
+                                    //             ),
+                                    //           ),
+                                    //         ],
+                                    //       ),
+                                    //     ],
+                                    //   ),
+                                    // ),
                                   ],
                                 ),
                               ),
@@ -1137,9 +1179,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ),
                                     const SizedBox(height: 16),
                                     GestureDetector(
-                                      onTap: () {
-                                        controller.logOut();
-                                      },
+                                      onTap: _confirmLogOut,
                                       child: Row(
                                         mainAxisAlignment:
                                             MainAxisAlignment.spaceBetween,
