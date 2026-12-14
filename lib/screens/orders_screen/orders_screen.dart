@@ -4,6 +4,7 @@ import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
 import 'package:jara_vendor/screens/orders_screen/controller/orders_controller.dart';
 import 'package:jara_vendor/screens/orders_screen/models/accepted_order.dart';
+import 'package:jara_vendor/screens/orders_screen/widgets/status_chip.dart';
 import 'package:jara_vendor/screens/orders_screen/models/models.dart';
 import 'package:pull_to_refresh_flutter3/pull_to_refresh_flutter3.dart';
 import '../../widgets/status_bar.dart';
@@ -39,7 +40,7 @@ class _OrdersScreenState extends State<OrdersScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
   }
 
   @override
@@ -91,9 +92,13 @@ class _OrdersScreenState extends State<OrdersScreen>
                     color: const Color(0xffF19A0D),
                   ),
                   controller: _tabController,
+                  // Three, not two. "History" used to hold live work and
+                  // finished work together, so a job in progress was
+                  // indistinguishable from one closed last week.
                   tabs: const [
-                    Tab(text: 'Orders'),
-                    Tab(text: 'History'),
+                    Tab(text: 'Available'),
+                    Tab(text: 'Active'),
+                    Tab(text: 'Completed'),
                   ],
                   labelColor: Colors.white,
                   unselectedLabelColor: Colors.grey,
@@ -129,13 +134,30 @@ class _OrdersScreenState extends State<OrdersScreen>
                                 color: Colors.amber,
                               ),
                             )
-                          : controller.acceptedData.isEmpty
+                          : controller.activeOrders.isEmpty
                           ? const Center(
                               child: Text(
-                                'You currently do not have any accepted order yet',
+                                "You have no orders in progress.",
                               ),
                             )
-                          : _buildOrderHistory();
+                          : _buildAcceptedList(
+                              controller.activeOrders, 'active_list');
+                    }),
+                    Obx(() {
+                      return controller.isloadingAccpted.value
+                          ? const Center(
+                              child: CircularProgressIndicator(
+                                color: Colors.amber,
+                              ),
+                            )
+                          : controller.completedOrders.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'Nothing completed yet.',
+                              ),
+                            )
+                          : _buildAcceptedList(
+                              controller.completedOrders, 'completed_list');
                     }),
                   ],
                 ),
@@ -159,15 +181,13 @@ class _OrdersScreenState extends State<OrdersScreen>
     );
   }
 
-  Widget _buildOrderHistory() {
+  Widget _buildAcceptedList(List<AcceptedData> orders, String key) {
     return ListView.builder(
-      key: const ValueKey('history_list'),
+      key: ValueKey(key),
       padding: const EdgeInsets.all(16),
-      itemCount: controller.acceptedData.length,
-      itemBuilder: (context, index) {
-        AcceptedData dataHistory = controller.acceptedData[index];
-        return _buildOrderCardHistory(true, dataHistory);
-      },
+      itemCount: orders.length,
+      itemBuilder: (context, index) =>
+          _buildOrderCardHistory(true, orders[index]),
     );
   }
 
@@ -617,15 +637,39 @@ class _OrdersScreenState extends State<OrdersScreen>
                       ),
                     ),
 
-                    Row(
-                      spacing: 3,
-                      children: [
-                        (dataHistory.status ?? '').toLowerCase() == 'processing'
-                            ? SvgPicture.asset('assets/processing.svg')
-                            : SvgPicture.asset('assets/completed.svg'),
-                        Text(dataHistory.status ?? ''),
-                      ],
-                    ),
+                    const SizedBox(height: 4),
+                    StatusChip(dataHistory.status),
+                    // Only unfinished work gets a way back in. The job
+                    // screen is where a vendor accepts, shops and closes
+                    // an order; without this the only route to it was the
+                    // one-time push after accepting, so closing the app
+                    // stranded the job.
+                    if (!OrdersController.isFinished(dataHistory.status)) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 29,
+                        child: ElevatedButton(
+                          onPressed: () => Navigator.pushNamed(
+                            context,
+                            '/job-completed',
+                            arguments: dataHistory,
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            backgroundColor: const Color(0xffE83C00),
+                          ),
+                          child: const Text(
+                            'Continue',
+                            style: TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ],

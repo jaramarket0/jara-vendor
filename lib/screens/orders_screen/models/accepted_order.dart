@@ -1,3 +1,5 @@
+import 'package:get/get.dart';
+import 'package:jara_vendor/screens/orders_screen/models/vendor_order_item.dart';
 import 'dart:convert';
 
 AcceptedOrderModel acceptedOrderModelFromJson(String x) =>
@@ -32,7 +34,7 @@ class AcceptedOrderModel {
   }
 }
 
-class AcceptedData {
+class AcceptedData implements VendorOrderItem {
   int? itemId;
   String? customer;
   String? orderReference;
@@ -47,7 +49,33 @@ class AcceptedData {
   String? imageUrl;
   String? status;
   Vendor? vendor;
+  @override
+  String? orderRemarks;
+  @override
+  String? orderAudio;
 
+  /// Seeded from `status` rather than defaulting to false: this order has
+  /// already been accepted, and an accepted order that reports
+  /// isAccepted=false would let the job screen offer "Accept" a second
+  /// time.
+  @override
+  late final RxBool isAccepted;
+  @override
+  late final RxBool isRejected;
+  @override
+  late final RxBool isCompleted;
+  @override
+  late final RxBool isStarted;
+
+  void _seedFlags() {
+    final s = (status ?? '').toLowerCase();
+    isCompleted = RxBool(s == 'completed' || s == 'delivered');
+    isRejected = RxBool(s == 'rejected' || s == 'cancelled');
+    isAccepted = RxBool(!isRejected.value);
+    isStarted = RxBool(isAccepted.value && !isCompleted.value);
+  }
+
+  @override
   String get displayCustomer => customer ?? 'Customer';
   String get displayName => ingredientName ?? name ?? 'N/A';
   String get displayOrderId => orderReference ?? itemId?.toString() ?? 'N/A';
@@ -67,7 +95,11 @@ class AcceptedData {
     this.imageUrl,
     this.status,
     this.vendor,
-  });
+    this.orderRemarks,
+    this.orderAudio,
+  }) {
+    _seedFlags();
+  }
 
   AcceptedData.fromJson(Map<String, dynamic> json) {
     itemId = json['id'] ?? json['item_id'] ?? json['ingredient_id'];
@@ -84,6 +116,9 @@ class AcceptedData {
     imageUrl = json['image_url'];
     status = json['status'];
     vendor = json['vendor'] != null ? Vendor.fromJson(json['vendor']) : null;
+    orderRemarks = json['order_remarks'] ?? json['remarks'];
+    orderAudio = json['order_audio'] ?? json['audio'];
+    _seedFlags();
   }
 
   Map<String, dynamic> toJson() {
@@ -101,6 +136,8 @@ class AcceptedData {
     data['quantity'] = quantity;
     data['image_url'] = imageUrl;
     data['status'] = status;
+    data['order_remarks'] = orderRemarks;
+    data['order_audio'] = orderAudio;
     if (vendor != null) {
       data['vendor'] = vendor!.toJson();
     }

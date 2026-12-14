@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:jara_vendor/screens/orders_screen/models/vendor_order_item.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:jara_vendor/screens/orders_screen/models/models.dart';
 
 class SuccessScreen extends StatefulWidget {
-  final Data dataHistory;
+  // VendorOrderItem so this works for a job reopened from the
+  // accepted list, not only a freshly taken one.
+  final VendorOrderItem dataHistory;
   const SuccessScreen({super.key, required this.dataHistory});
 
   @override

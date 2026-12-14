@@ -16,6 +16,49 @@ class OrdersController extends GetxController {
 
   RxList<AcceptedData> acceptedData = <AcceptedData>[].obs;
 
+  /// Work the vendor is in the middle of, split out from work that is
+  /// finished.
+  ///
+  /// These used to share one list behind a tab labelled "History", so a
+  /// vendor's LIVE job sat among completed ones with nothing marking it
+  /// out -- and since the card had no action, a job they had walked away
+  /// from was effectively lost. Active work deserves its own tab.
+  List<AcceptedData> get activeOrders => acceptedData
+      .where((o) => !isFinished(o.status))
+      .toList();
+
+  List<AcceptedData> get completedOrders => acceptedData
+      .where((o) => isFinished(o.status))
+      .toList();
+
+  /// Is this line finished AS FAR AS THIS VENDOR IS CONCERNED?
+  ///
+  /// These are OrderItem statuses, not order statuses -- /vendor/orders/
+  /// accepted serializes OrderItem rows, so the order-level 'received'
+  /// never reaches here. It is listed anyway so that if the payload ever
+  /// widens, a completed order cannot land in Active.
+  ///
+  /// The two that matter are easy to miss:
+  ///   unavailable      -- the vendor already said they cannot source it.
+  ///   delivery_timeout -- the vendor missed the delivery window and the
+  ///                       item was PULLED BACK and re-offered to other
+  ///                       vendors (see reopen_after_delivery_timeout).
+  /// Neither is still this vendor's work, so neither may appear in Active
+  /// with a Continue button inviting them back into a job that has moved
+  /// on without them.
+  static bool isFinished(String? status) {
+    const done = {
+      'completed',
+      'delivered',
+      'cancelled',
+      'rejected',
+      'unavailable',
+      'delivery_timeout',
+      'received',
+    };
+    return done.contains((status ?? '').toLowerCase().trim());
+  }
+
   RxBool isLoadingOrders = false.obs;
   RxBool isloadingAccpted = false.obs;
 

@@ -1,3 +1,4 @@
+import 'package:jara_vendor/screens/orders_screen/models/vendor_order_item.dart';
 import 'dart:convert';
 
 import 'package:get/get.dart';
@@ -34,7 +35,7 @@ class OrderModel {
   }
 }
 
-class Data {
+class Data implements VendorOrderItem {
   int? itemId;
   String? customer;
   String? orderReference;

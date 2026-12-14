@@ -3,6 +3,7 @@ import 'package:circular_countdown_timer/circular_countdown_timer.dart';
 import 'package:circular_countdown_timer/countdown_text_format.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:jara_vendor/screens/orders_screen/models/vendor_order_item.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
 import 'package:jara_vendor/screens/job_completed/controller/job_completed_controller.dart';
@@ -53,7 +54,11 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
   Widget build(BuildContext context) {
     // super.build(context); // Don't forget this!
     final data = ModalRoute.of(context)!.settings.arguments;
-    final myData = data as Data;
+    // VendorOrderItem, not Data: an ACCEPTED order arrives here as
+    // AcceptedData when a vendor reopens a job they are part-way
+    // through. Casting to Data threw, which is why there was no route
+    // back into a running order at all.
+    final myData = data as VendorOrderItem;
     // The customer's own note. Most orders have none, and a heading over
     // placeholder prose reads as a real instruction from the customer -- the
     // one thing a vendor must not be given wrongly.

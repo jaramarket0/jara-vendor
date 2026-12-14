@@ -3,6 +3,7 @@ import 'dart:developer' as myLog;
 import 'package:circular_countdown_timer/circular_countdown_timer.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:jara_vendor/screens/orders_screen/models/vendor_order_item.dart';
 import 'package:jara_vendor/data/apiClient/apiClient.dart';
 import 'package:jara_vendor/screens/orders_screen/controller/orders_controller.dart';
 import 'package:jara_vendor/screens/orders_screen/models/models.dart';
@@ -19,7 +20,8 @@ class JobCompletedController extends GetxController {
   final CountDownController countDownController = CountDownController();
   RxInt remainingSeconds = (20 * 60).obs; // 20-minute delivery window
 
-  Future<void> acceptOrder(String itemId, int vendorId, Data myData) async {
+  Future<void> acceptOrder(
+      String itemId, int vendorId, VendorOrderItem myData) async {
     OverlayLoadingProgress.start(circularProgressColor: Colors.amber);
 
     try {
@@ -43,7 +45,8 @@ class JobCompletedController extends GetxController {
     }
   }
 
-  Future<void> rejectOrder(String itemId, int vendorId, Data myData) async {
+  Future<void> rejectOrder(
+      String itemId, int vendorId, VendorOrderItem myData) async {
     OverlayLoadingProgress.start(circularProgressColor: Colors.amber);
 
     try {
