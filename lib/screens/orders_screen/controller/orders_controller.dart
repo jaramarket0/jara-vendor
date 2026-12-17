@@ -8,6 +8,15 @@ import 'dart:developer' as myLog;
 import 'package:jara_vendor/utils/app_feedback.dart';
 
 class OrdersController extends GetxController {
+  /// The one shared instance. The Orders tabs, the Home "job in progress"
+  /// list and the job screen must all read and refresh the SAME lists: with
+  /// separate copies (a global Get.put, a route lazyPut, and GetX deleting
+  /// whichever was tied to a closed route) a job accepted in one place never
+  /// showed up in another. Permanent, so GetX never disposes it.
+  static OrdersController get to => Get.isRegistered<OrdersController>()
+      ? Get.find<OrdersController>()
+      : Get.put(OrdersController(), permanent: true);
+
   ApiClient apiClient = ApiClient(Duration(seconds: 60 * 5));
 
   OrderModel orderModel = OrderModel();
@@ -23,6 +32,9 @@ class OrdersController extends GetxController {
   /// vendor's LIVE job sat among completed ones with nothing marking it
   /// out -- and since the card had no action, a job they had walked away
   /// from was effectively lost. Active work deserves its own tab.
+  ///
+  /// Only work still being fulfilled. Once delivered, an item moves to
+  /// Completed (its chip still says "Delivered" until QA completes it).
   List<AcceptedData> get activeOrders => acceptedData
       .where((o) => !isFinished(o.status))
       .toList();
@@ -61,13 +73,6 @@ class OrdersController extends GetxController {
 
   RxBool isLoadingOrders = false.obs;
   RxBool isloadingAccpted = false.obs;
-
-  @override
-  void onInit() {
-    super.onInit();
-    fetchOrderByCondition();
-    fetchAcceptedOrderByCondition();
-  }
 
   fetchOrderByCondition() {
     if (availableData.isNotEmpty) return;

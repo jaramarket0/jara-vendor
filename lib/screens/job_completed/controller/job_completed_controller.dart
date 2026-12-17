@@ -15,10 +15,40 @@ class JobCompletedController extends GetxController {
   // RxBool isAccepted = false.obs;
   // RxBool isRejected = false.obs;
   // final RxBool isCompleted = false.obs;
-  OrdersController controller = Get.find<OrdersController>();
+  OrdersController get controller => OrdersController.to;
   ApiClient apiClient = ApiClient(const Duration(seconds: 60 * 5));
   final CountDownController countDownController = CountDownController();
-  RxInt remainingSeconds = (20 * 60).obs; // 20-minute delivery window
+  // The delivery window (the timer's full length) and how much of it has
+  // already gone. This controller is shared by every job opened, so both are
+  // set afresh each time the screen opens -- see prepareTimer.
+  static const int defaultWindowSeconds = 20 * 60;
+  RxInt remainingSeconds = defaultWindowSeconds.obs;
+  RxInt elapsedSeconds = 0.obs;
+
+  /// Set the timer up for [item]: from the server's own deadline when the job
+  /// was already accepted, so leaving the screen or killing the app doesn't
+  /// reset the vendor's clock. Returns whether it should run now.
+  bool prepareTimer(VendorOrderItem item) {
+    final start = item.vendorAt;
+    final end = item.deliveryDeadline;
+    // The window is deadline minus acceptance. A backend that doesn't send
+    // the deadline still sends vendor_at, so fall back to the standard
+    // window rather than showing a fresh, idle timer.
+    final window = start == null
+        ? 0
+        : end != null
+            ? end.difference(start).inSeconds
+            : defaultWindowSeconds;
+    if (window <= 0) {
+      remainingSeconds.value = defaultWindowSeconds;
+      elapsedSeconds.value = 0;
+      return false;
+    }
+    remainingSeconds.value = window;
+    elapsedSeconds.value =
+        DateTime.now().difference(start!).inSeconds.clamp(0, window);
+    return true;
+  }
 
   Future<void> acceptOrder(
       String itemId, int vendorId, VendorOrderItem myData) async {
@@ -30,12 +60,24 @@ class JobCompletedController extends GetxController {
         OverlayLoadingProgress.stop();
         myData.isAccepted.value = true;
         //isAccepted.value = true;
-        countDownController.start();
+        // Take the window from the server so a later resume matches it.
+        try {
+          final item = jsonDecode(response.body)['data'];
+          if (item is Map) {
+            myData.vendorAt = parseServerTime(item['vendor_at']);
+            myData.deliveryDeadline = parseServerTime(item['delivery_deadline']);
+          }
+        } catch (_) {}
+        prepareTimer(myData);
+        // The timer widget is rebuilt for the new window; start it after.
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => countDownController.start());
         controller.fetchOrders();
         controller.fetchAcceptedOrders();
         AppFeedback.showApiError(response);
       } else {
         OverlayLoadingProgress.stop();
+        AppFeedback.showApiError(response);
       }
     } catch (e) {
       OverlayLoadingProgress.stop();
@@ -61,6 +103,7 @@ class JobCompletedController extends GetxController {
         AppFeedback.showApiError(response);
       } else {
         OverlayLoadingProgress.stop();
+        AppFeedback.showApiError(response);
       }
     } catch (e) {
       OverlayLoadingProgress.stop();

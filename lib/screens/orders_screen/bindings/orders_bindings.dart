@@ -4,7 +4,7 @@ import 'package:jara_vendor/screens/orders_screen/controller/orders_controller.d
 class OrdersBindings extends Bindings {
   @override
   void dependencies() {
-    Get.lazyPut(() => OrdersController());
+    OrdersController.to; // the shared, permanent instance
     // Uncomment the above line and replace with actual controller when implemented
   }
 }

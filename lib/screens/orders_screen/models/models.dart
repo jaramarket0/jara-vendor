@@ -48,6 +48,11 @@ class Data implements VendorOrderItem {
   String? orderRemarks;
   String? orderAudio;
   String? unit;
+  String? marketName;
+  @override
+  DateTime? vendorAt;
+  @override
+  DateTime? deliveryDeadline;
   int? quantity;
   String? imageUrl;
   String? status;
@@ -100,6 +105,9 @@ class Data implements VendorOrderItem {
     orderRemarks = json['order_remarks'];
     orderAudio = json['order_audio'];
     unit = json['unit'];
+    marketName = json['market_name'];
+    vendorAt = parseServerTime(json['vendor_at']);
+    deliveryDeadline = parseServerTime(json['delivery_deadline']);
     quantity = json['quantity'];
     imageUrl = json['image_url'];
     status = json['status'];
@@ -120,6 +128,9 @@ class Data implements VendorOrderItem {
     data['order_remarks'] = orderRemarks;
     data['order_audio'] = orderAudio;
     data['unit'] = unit;
+    data['market_name'] = marketName;
+    data['vendor_at'] = vendorAt?.toIso8601String();
+    data['delivery_deadline'] = deliveryDeadline?.toIso8601String();
     data['quantity'] = quantity;
     data['image_url'] = imageUrl;
     data['status'] = status;

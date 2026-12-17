@@ -4,8 +4,6 @@ import 'package:jara_vendor/screens/add_money_screen/add_money_screen.dart';
 import 'package:jara_vendor/screens/add_money_screen/bindings/add_money_bindings.dart';
 import 'package:jara_vendor/screens/address_screen/address_screen.dart';
 import 'package:jara_vendor/screens/address_screen/bindings/address_bindings.dart';
-import 'package:jara_vendor/screens/bank_selection/bank_selection.dart';
-import 'package:jara_vendor/screens/bank_selection/bindings/bank_selection_bindings.dart';
 import 'package:jara_vendor/screens/business_screen/bindings/business_bindings.dart';
 import 'package:jara_vendor/screens/business_screen/business_screen.dart';
 import 'package:jara_vendor/screens/checkout_address_change/bindings/checkout_address_change_binding.dart';
@@ -57,8 +55,7 @@ import 'package:jara_vendor/screens/splash_screen/splash_screen.dart';
 import 'package:jara_vendor/screens/summary_screen/summary_screen.dart';
 import 'package:jara_vendor/screens/wallet_screen/bindings/wallet_bindings.dart';
 import 'package:jara_vendor/screens/wallet_screen/wallet_screen.dart';
-import 'package:jara_vendor/screens/withdraw_money/bindings/withdraw_money_bindings.dart';
-import 'package:jara_vendor/screens/withdraw_money/withdraw_money.dart';
+import 'package:jara_vendor/screens/wallet_screen/withdraw_screen.dart';
 
 class AppRoutes {
   static const checkoutAddressChange = '/checkout-address-change';
@@ -80,7 +77,6 @@ class AppRoutes {
   static const String jobCompleted = '/job-completed';
   static const String marketList = '/market-list';
   static const String withdrawMoney = '/withdraw-money';
-  static const String bankSelection = '/bank-selection';
   static const String profile = '/profile';
   static const String earnings = '/earnings';
   static const String orders = '/orders';
@@ -237,19 +233,12 @@ class AppRoutes {
     ),
     GetPage(
       name: withdrawMoney,
-      page: () => const WithdrawMoneyScreen(),
-      bindings: [
-        // Add any necessary bindings here
-        WithdrawMoneyBindings(),
-      ],
-    ),
-    GetPage(
-      name: bankSelection,
-      page: () => const BankSelectionScreen(),
-      bindings: [
-        // Add any necessary bindings here
-        BankSelectionBindings(),
-      ],
+      // The real withdrawal (bank, account, PIN, then the transfer API) --
+      // the same screen the wallet's Withdraw button opens. This route used
+      // to open a mock-up (since deleted) whose bank-selection step showed
+      // "Payment Completed" after a 2-second delay without calling the
+      // server.
+      page: () => const WithdrawScreen(),
     ),
     GetPage(
       name: profile,

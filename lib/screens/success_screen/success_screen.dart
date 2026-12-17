@@ -14,6 +14,16 @@ class SuccessScreen extends StatefulWidget {
 }
 
 class _SuccessScreenState extends State<SuccessScreen> {
+  /// The customer's note, or null when they left none. Older customer apps
+  /// sent "This is a sample order" for an empty note.
+  String? get _customerNote {
+    final note = (widget.dataHistory.orderRemarks ?? '').trim();
+    if (note.isEmpty || note.toLowerCase() == 'this is a sample order') {
+      return null;
+    }
+    return note;
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -78,22 +88,22 @@ class _SuccessScreenState extends State<SuccessScreen> {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.dataHistory.displayCustomer,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  fontFamily: 'Mont',
-                                ),
+                          Expanded(
+                            child: Text(
+                              widget.dataHistory.displayCustomer,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                fontFamily: 'Mont',
                               ),
-                            ],
+                            ),
                           ),
-                          const Spacer(),
-                          Row(
-                            //crossAxisAlignment: CrossAxisAlignment.end,
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               const Text(
                                 'Order ID:',
@@ -104,17 +114,22 @@ class _SuccessScreenState extends State<SuccessScreen> {
                                   color: Colors.grey,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                widget.dataHistory.displayOrderId,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.grey.shade700,
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  widget.dataHistory.displayOrderId,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontFamily: 'Inter',
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.grey.shade700,
+                                  ),
                                 ),
                               ),
                             ],
+                            ),
                           ),
                         ],
                       ),
@@ -124,10 +139,10 @@ class _SuccessScreenState extends State<SuccessScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16.0),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         // crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Column(
+                          Expanded(
+                            child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
@@ -143,16 +158,19 @@ class _SuccessScreenState extends State<SuccessScreen> {
                               Row(
                                 spacing: 3,
                                 children: [
-                                  Text(
-                                    widget.dataHistory.displayName,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontFamily: 'Inter',
-                                      fontWeight: FontWeight.w800,
-                                      //fontWeight: FontWeight.w500,
+                                  Flexible(
+                                    child: Text(
+                                      widget.dataHistory.displayName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontFamily: 'Inter',
+                                        fontWeight: FontWeight.w800,
+                                        //fontWeight: FontWeight.w500,
+                                      ),
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
                                   Text(
                                     widget.dataHistory.unit ?? '',
                                     style: const TextStyle(
@@ -165,10 +183,11 @@ class _SuccessScreenState extends State<SuccessScreen> {
                                 ],
                               ),
                             ],
+                            ),
                           ),
-                          // const SizedBox(width: 8),
-                          // const Spacer(),
-                          Column(
+                          const SizedBox(width: 12),
+                          Flexible(
+                            child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
@@ -187,15 +206,18 @@ class _SuccessScreenState extends State<SuccessScreen> {
                                 ],
                               ),
                               const SizedBox(height: 2),
-                              const Text(
-                                'Jara Market Store, Itam',
-                                style: TextStyle(
+                              Text(
+                                dropOffLabel(widget.dataHistory.marketName),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
                                   fontSize: 10,
                                   fontFamily: 'Mont',
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
+                            ),
                           ),
                         ],
                       ),
@@ -211,18 +233,22 @@ class _SuccessScreenState extends State<SuccessScreen> {
                         spacing: 5,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               spacing: 5,
                               children: [
-                                Text('Message'),
+                                const Text('Message'),
                                 Text(
-                                  'Lorem ipsum dolor sit amet consectetur. Nibh malesuada nisi massa pulvinar gravida volutpat vitae consectetur.',
+                                  _customerNote ??
+                                      'No special instructions from the customer.',
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontFamily: 'Mont',
                                     fontWeight: FontWeight.w400,
+                                    fontStyle: _customerNote == null
+                                        ? FontStyle.italic
+                                        : FontStyle.normal,
                                   ),
                                 ),
                               ],
@@ -254,7 +280,10 @@ class _SuccessScreenState extends State<SuccessScreen> {
               padding: EdgeInsets.symmetric(horizontal: 20),
               child: Center(
                 child: Text(
-                  'Lorem ipsum dolor sit amet consectetur. Nibh malesuada nisi massa pulvinar gravida volutpat vitae consectetur.',
+                  // Delivered is not yet paid: QA completes the order first.
+                  'Thank you! This item is marked as delivered. Your earnings '
+                  'will be added to your wallet once the order is confirmed.',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 10,
                     fontFamily: 'Mont',

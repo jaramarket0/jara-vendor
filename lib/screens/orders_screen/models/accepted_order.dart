@@ -45,6 +45,11 @@ class AcceptedData implements VendorOrderItem {
   String? price;
   String? amount;
   String? unit;
+  String? marketName;
+  @override
+  DateTime? vendorAt;
+  @override
+  DateTime? deliveryDeadline;
   int? quantity;
   String? imageUrl;
   String? status;
@@ -112,6 +117,9 @@ class AcceptedData implements VendorOrderItem {
     price = json['price'];
     amount = json['amount'];
     unit = json['unit'];
+    marketName = json['market_name'];
+    vendorAt = parseServerTime(json['vendor_at']);
+    deliveryDeadline = parseServerTime(json['delivery_deadline']);
     quantity = json['quantity'];
     imageUrl = json['image_url'];
     status = json['status'];
@@ -133,6 +141,9 @@ class AcceptedData implements VendorOrderItem {
     data['price'] = price;
     data['amount'] = amount;
     data['unit'] = unit;
+    data['market_name'] = marketName;
+    data['vendor_at'] = vendorAt?.toIso8601String();
+    data['delivery_deadline'] = deliveryDeadline?.toIso8601String();
     data['quantity'] = quantity;
     data['image_url'] = imageUrl;
     data['status'] = status;

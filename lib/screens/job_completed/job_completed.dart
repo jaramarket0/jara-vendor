@@ -49,6 +49,24 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
   }
 
   Color _fillColor = Colors.green;
+  bool _timerPrepared = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_timerPrepared) return;
+    _timerPrepared = true;
+    final item = ModalRoute.of(context)?.settings.arguments;
+    if (item is! VendorOrderItem) return;
+    // A job the vendor already accepted resumes its countdown where it
+    // really is; anything else starts from a full, idle timer.
+    final inProgress = item.isAccepted.value && !item.isCompleted.value;
+    if (controller.prepareTimer(item) && inProgress) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) controller.countDownController.start();
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +80,11 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
     // The customer's own note. Most orders have none, and a heading over
     // placeholder prose reads as a real instruction from the customer -- the
     // one thing a vendor must not be given wrongly.
-    final remarks = (myData.orderRemarks ?? '').trim();
+    // Older customer apps sent "This is a sample order" when the customer
+    // wrote nothing; that's not a real instruction, so treat it as empty.
+    final rawRemarks = (myData.orderRemarks ?? '').trim();
+    final remarks =
+        rawRemarks.toLowerCase() == 'this is a sample order' ? '' : rawRemarks;
     final double size = MediaQuery.of(context).size.width * 0.5;
 
     return Scaffold(
@@ -156,30 +178,45 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            myData.displayCustomer,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
+                          // Name and the long ORD-... reference share the
+                          // width and truncate rather than overflow.
+                          Expanded(
+                            child: Text(
+                              myData.displayCustomer,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                          const Spacer(),
-                          Text(
-                            'Order ID: ${myData.displayOrderId}',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: Colors.grey,
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Order ID: ${myData.displayOrderId}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: Colors.grey,
+                              ),
                             ),
                           ),
                         ],
                       ),
+                    ),
+                    _OrderTimes(
+                      ordered: parseServerTime(myData.orderDate),
+                      accepted: myData.vendorAt,
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16.0),
                       child: Row(
                         spacing: 20,
                         children: [
-                          Column(
+                          Expanded(
+                            child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
@@ -195,16 +232,19 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
                               Row(
                                 spacing: 3,
                                 children: [
-                                  Text(
-                                    myData.displayName,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontFamily: 'Inter',
-                                      fontWeight: FontWeight.w800,
-                                      //fontWeight: FontWeight.w500,
+                                  Flexible(
+                                    child: Text(
+                                      myData.displayName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontFamily: 'Inter',
+                                        fontWeight: FontWeight.w800,
+                                        //fontWeight: FontWeight.w500,
+                                      ),
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
                                   Text(
                                     myData.unit ?? '',
                                     style: const TextStyle(
@@ -217,10 +257,12 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
                                 ],
                               ),
                             ],
+                            ),
                           ),
                           // const SizedBox(width: 8),
                           // const Spacer(),
-                          Column(
+                          Flexible(
+                            child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
@@ -239,15 +281,18 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
                                 ],
                               ),
                               const SizedBox(height: 2),
-                              const Text(
-                                'Jara Market Store, Itam',
-                                style: TextStyle(
+                              Text(
+                                dropOffLabel(myData.marketName),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
                                   fontSize: 10,
                                   fontFamily: 'Mont',
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
+                            ),
                           ),
                         ],
                       ),
@@ -260,8 +305,7 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (remarks.isNotEmpty)
-                            Expanded(
+                          Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -274,10 +318,18 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    remarks,
+                                    remarks.isNotEmpty
+                                        ? remarks
+                                        : 'No special instructions from the '
+                                            'customer. Shop the items as listed.',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: Colors.grey.shade600,
+                                      color: remarks.isNotEmpty
+                                          ? Colors.grey.shade600
+                                          : Colors.grey.shade400,
+                                      fontStyle: remarks.isNotEmpty
+                                          ? FontStyle.normal
+                                          : FontStyle.italic,
                                       height: 1.5,
                                     ),
                                   ),
@@ -337,9 +389,14 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
                         // Countdown Timer (fills up as it moves)
                         Obx(
                           () => CircularCountDownTimer(
-                            duration: controller.remainingSeconds.value, //100,
-                            initialDuration:
-                                0, //controller.remainingSeconds.value,
+                            // New key when the window changes, so the timer
+                            // re-reads where it should start from.
+                            key: ValueKey(
+                              '${controller.remainingSeconds.value}'
+                              '-${controller.elapsedSeconds.value}',
+                            ),
+                            duration: controller.remainingSeconds.value,
+                            initialDuration: controller.elapsedSeconds.value,
                             controller: controller.countDownController,
                             width: size,
                             height: size,
@@ -447,6 +504,53 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
                                     ),
                                     onPressed: accepted
                                         ? () async {
+                                            // Same button that said Accept a
+                                            // moment ago -- a second tap must
+                                            // not hand the order over.
+                                            final sure = await showDialog<bool>(
+                                              context: context,
+                                              builder: (dialogContext) =>
+                                                  AlertDialog(
+                                                backgroundColor: Colors.white,
+                                                title: const Text(
+                                                  'Mark as delivered?',
+                                                ),
+                                                content: const Text(
+                                                  'Only do this once you have '
+                                                  'dropped the items off at '
+                                                  'the store.',
+                                                ),
+                                                actions: [
+                                                  TextButton(
+                                                    onPressed: () =>
+                                                        Navigator.of(
+                                                          dialogContext,
+                                                        ).pop(false),
+                                                    child: const Text(
+                                                      'Cancel',
+                                                      style: TextStyle(
+                                                        color: Colors.black,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  TextButton(
+                                                    onPressed: () =>
+                                                        Navigator.of(
+                                                          dialogContext,
+                                                        ).pop(true),
+                                                    child: const Text(
+                                                      'Delivered',
+                                                      style: TextStyle(
+                                                        color: Colors.green,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                            if (sure != true || !mounted) {
+                                              return;
+                                            }
                                             final delivered = await controller
                                                 .deliverOrder(
                                                   (myData.itemId ?? 0)
@@ -500,7 +604,7 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
                                                         controller.acceptOrder(
                                                           (myData.itemId ?? 0)
                                                               .toString(),
-                                                          int.parse(vendorId),
+                                                          int.tryParse(vendorId) ?? 0,
                                                           myData,
                                                         );
                                                         Navigator.of(
@@ -577,7 +681,7 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
                                                     controller.rejectOrder(
                                                       (myData.itemId ?? 0)
                                                           .toString(),
-                                                      int.parse(vendorId),
+                                                      int.tryParse(vendorId) ?? 0,
                                                       myData,
                                                     );
 
@@ -648,6 +752,53 @@ class _JobCompletedScreenState extends State<JobCompletedScreen> {
             title,
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// When the order was placed and, once taken, when this vendor accepted it.
+class _OrderTimes extends StatelessWidget {
+  final DateTime? ordered;
+  final DateTime? accepted;
+  const _OrderTimes({required this.ordered, required this.accepted});
+
+  Widget _line(String label, DateTime t) => Row(
+        children: [
+          Icon(Icons.access_time_rounded, size: 14, color: Colors.grey.shade600),
+          const SizedBox(width: 6),
+          Text(
+            '$label: ',
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+          ),
+          Flexible(
+            child: Text(
+              formatOrderDayTime(t),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF424242),
+              ),
+            ),
+          ),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (ordered == null && accepted == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (ordered != null) _line('Ordered', ordered!),
+          if (ordered != null && accepted != null) const SizedBox(height: 4),
+          if (accepted != null) _line('Accepted', accepted!),
         ],
       ),
     );

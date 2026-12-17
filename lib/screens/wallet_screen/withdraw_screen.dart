@@ -123,6 +123,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:jara_vendor/data/apiClient/apiClient.dart';
 import 'package:jara_vendor/screens/profile_screen/pinScreen.dart';
+import 'package:jara_vendor/utils/app_feedback.dart';
 // import 'package:jara_market/screens/profile_screen/pinScreen.dart';
 // import 'package:jara_market/services/api_service.dart';
 //import 'package:jara_market/screens/pin_screen/pin_screen.dart';
@@ -219,8 +220,15 @@ class WithdrawController extends GetxController {
         'narration': narrationCtrl.text.trim(),
         'pin_token': pinToken,
       });
-      final body = jsonDecode(res.body);
-      myLog.log('Transfer response: ${res.body}');
+      // A server error can come back as an HTML page, not JSON. Decoding it
+      // used to throw into the catch below, which reported every such
+      // failure as "Network error".
+      Map<String, dynamic> body = {};
+      try {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic>) body = decoded;
+      } catch (_) {}
+      myLog.log('Transfer response: ${res.statusCode} ${res.body}');
       if (res.statusCode == 200 || res.statusCode == 201) {
         Get.snackbar(
           'Transfer Initiated',
@@ -271,13 +279,9 @@ class WithdrawController extends GetxController {
         return false;
       }
     } catch (e) {
-      Get.snackbar(
-        'Error',
-        'Network error. Please try again.',
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
-        snackPosition: SnackPosition.BOTTOM,
-      );
+      // Only a real connection problem is reported as one.
+      myLog.log('Transfer error: $e');
+      AppFeedback.showError(e, fallback: 'Could not complete the transfer.');
       return false;
     } finally {
       isSubmitting.value = false;

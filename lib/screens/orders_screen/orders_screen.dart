@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
@@ -6,10 +7,11 @@ import 'package:jara_vendor/screens/orders_screen/controller/orders_controller.d
 import 'package:jara_vendor/screens/orders_screen/models/accepted_order.dart';
 import 'package:jara_vendor/screens/orders_screen/widgets/status_chip.dart';
 import 'package:jara_vendor/screens/orders_screen/models/models.dart';
-import 'package:pull_to_refresh_flutter3/pull_to_refresh_flutter3.dart';
+import 'package:jara_vendor/screens/orders_screen/models/vendor_order_item.dart';
 import '../../widgets/status_bar.dart';
 
-OrdersController controller = Get.put(OrdersController());
+// A getter, not a cached global: always the one shared instance.
+OrdersController get controller => OrdersController.to;
 
 /// Standing notice on every history card. Kept as a constant so the wording
 /// is changed in one place rather than edited into the widget tree.
@@ -28,24 +30,35 @@ class _OrdersScreenState extends State<OrdersScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  RefreshController _refreshController = RefreshController(
-    initialRefresh: false,
-  );
-
-  _onRefresh() {
-    controller.fetchOrders();
-    controller.fetchAcceptedOrders();
-  }
+  Future<void> _refresh() =>
+      Future.wait([controller.fetchOrders(), controller.fetchAcceptedOrders()]);
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 3, vsync: this)
+      ..addListener(_onTabChanged);
+    // The dashboard rebuilds this screen each time its tab is opened, so
+    // this keeps the lists current; the controller only ever loaded once.
+    _refresh();
+  }
+
+  /// Active work moves on server-side (accepted elsewhere, timed out,
+  /// completed by QA), so re-check it whenever the vendor looks at it.
+  void _onTabChanged() {
+    if (_tabController.indexIsChanging) return;
+    if (_tabController.index == 0) {
+      controller.fetchOrders();
+    } else {
+      controller.fetchAcceptedOrders();
+    }
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _tabController
+      ..removeListener(_onTabChanged)
+      ..dispose();
     super.dispose();
   }
 
@@ -54,10 +67,7 @@ class _OrdersScreenState extends State<OrdersScreen>
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       body: SafeArea(
-        child: SmartRefresher(
-          controller: _refreshController,
-          onRefresh: _onRefresh,
-          child: Column(
+        child: Column(
             children: [
               const StatusBar(),
               Padding(
@@ -113,65 +123,83 @@ class _OrdersScreenState extends State<OrdersScreen>
                   controller: _tabController,
                   children: [
                     Obx(() {
-                      return controller.isLoadingOrders.value
+                      return controller.isLoadingOrders.value &&
+                              controller.availableData.isEmpty
                           ? const Center(
                               child: CircularProgressIndicator(
                                 color: Colors.amber,
                               ),
                             )
                           : controller.availableData.isEmpty
-                          ? const Center(
-                              child: Text(
-                                'You currently do not have any order yet',
-                              ),
-                            )
-                          : _buildOrdersList();
+                          ? _emptyState(
+                              'You currently do not have any order yet')
+                          : _refreshable(_buildOrdersList());
                     }),
                     Obx(() {
-                      return controller.isloadingAccpted.value
+                      return controller.isloadingAccpted.value &&
+                              controller.acceptedData.isEmpty
                           ? const Center(
                               child: CircularProgressIndicator(
                                 color: Colors.amber,
                               ),
                             )
                           : controller.activeOrders.isEmpty
-                          ? const Center(
-                              child: Text(
-                                "You have no orders in progress.",
-                              ),
-                            )
-                          : _buildAcceptedList(
-                              controller.activeOrders, 'active_list');
+                          ? _emptyState("You have no orders in progress.")
+                          : _refreshable(_buildAcceptedList(
+                              controller.activeOrders, 'active_list'));
                     }),
                     Obx(() {
-                      return controller.isloadingAccpted.value
+                      return controller.isloadingAccpted.value &&
+                              controller.acceptedData.isEmpty
                           ? const Center(
                               child: CircularProgressIndicator(
                                 color: Colors.amber,
                               ),
                             )
                           : controller.completedOrders.isEmpty
-                          ? const Center(
-                              child: Text(
-                                'Nothing completed yet.',
-                              ),
-                            )
-                          : _buildAcceptedList(
-                              controller.completedOrders, 'completed_list');
+                          ? _emptyState('Nothing completed yet.')
+                          : _refreshable(_buildAcceptedList(
+                              controller.completedOrders, 'completed_list'));
                     }),
                   ],
                 ),
               ),
             ],
           ),
-        ),
       ),
     );
   }
 
+  /// Pull-to-refresh for one tab. Empty states have to scroll too, or there
+  /// is nothing to pull on.
+  Widget _refreshable(Widget child) =>
+      RefreshIndicator(color: Colors.amber, onRefresh: _refresh, child: child);
+
+  Widget _emptyState(String text) => _refreshable(
+        ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            const SizedBox(height: 120),
+            Center(child: Text(text)),
+            const SizedBox(height: 12),
+            Center(
+              child: TextButton.icon(
+                onPressed: _refresh,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Refresh'),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xffF19A0D),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
   Widget _buildOrdersList() {
     return ListView.builder(
       key: const ValueKey('orders_list'),
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       itemCount: controller.availableData.length,
       itemBuilder: (context, index) {
@@ -181,13 +209,77 @@ class _OrdersScreenState extends State<OrdersScreen>
     );
   }
 
+  /// "Accepted 17 Dec, 6:05 PM" under a card's top row; nothing if unknown.
+  Widget _orderTimeLine(String label, DateTime? when, {Widget? trailing}) {
+    if (when == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        children: [
+          Icon(Icons.access_time_rounded, size: 13, color: Colors.grey.shade600),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              '$label ${formatOrderTime(when)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 8), trailing],
+        ],
+      ),
+    );
+  }
+
+  /// Accepted work, newest first, under a heading per day (Today,
+  /// Yesterday, then dates) so a long Completed list can be scanned by when.
   Widget _buildAcceptedList(List<AcceptedData> orders, String key) {
+    DateTime? when(AcceptedData o) =>
+        o.vendorAt ?? parseServerTime(o.orderDate);
+    final sorted = [...orders]..sort((a, b) {
+        final ta = when(a), tb = when(b);
+        if (ta == null && tb == null) return 0;
+        if (ta == null) return 1;
+        if (tb == null) return -1;
+        return tb.compareTo(ta);
+      });
+
+    // Flatten into headings and cards for one lazy list.
+    final rows = <Object>[];
+    String? lastDay;
+    for (final o in sorted) {
+      final t = when(o);
+      final day = t == null ? 'Earlier' : orderDayLabel(t);
+      if (day != lastDay) {
+        rows.add(day);
+        lastDay = day;
+      }
+      rows.add(o);
+    }
+
     return ListView.builder(
       key: ValueKey(key),
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
-      itemCount: orders.length,
-      itemBuilder: (context, index) =>
-          _buildOrderCardHistory(true, orders[index]),
+      itemCount: rows.length,
+      itemBuilder: (context, index) {
+        final row = rows[index];
+        if (row is String) {
+          return Padding(
+            padding: EdgeInsets.only(bottom: 10, top: index == 0 ? 0 : 6),
+            child: Text(
+              row,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Colors.grey.shade700,
+              ),
+            ),
+          );
+        }
+        return _buildOrderCardHistory(true, row as AcceptedData);
+      },
     );
   }
 
@@ -269,22 +361,25 @@ class _OrdersScreenState extends State<OrdersScreen>
                   ),
                 ),
                 const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      dataAvaialable.displayCustomer,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        fontFamily: 'Mont',
-                      ),
+                // These rows size to their data, so anything variable-length
+                // has to be able to shrink or a long value overflows the card.
+                Expanded(
+                  child: Text(
+                    dataAvaialable.displayCustomer,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Mont',
                     ),
-                  ],
+                  ),
                 ),
-                const Spacer(),
-                Row(
-                  //crossAxisAlignment: CrossAxisAlignment.end,
+                const SizedBox(width: 8),
+                // The ID is long too (ORD-XXXXXXXXXXXX); let it give way.
+                Flexible(
+                  child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text(
                       'Order ID:',
@@ -295,9 +390,12 @@ class _OrdersScreenState extends State<OrdersScreen>
                         color: Colors.grey,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
+                    const SizedBox(width: 3),
+                    Flexible(
+                      child: Text(
                       dataAvaialable.displayOrderId,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 10,
                         fontFamily: 'Inter',
@@ -305,20 +403,22 @@ class _OrdersScreenState extends State<OrdersScreen>
                         color: Colors.grey.shade700,
                       ),
                     ),
+                    ),
                   ],
+                  ),
                 ),
               ],
             ),
           ),
 
-          //const SizedBox(height: 8),
+          _orderTimeLine('Ordered', parseServerTime(dataAvaialable.orderDate)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               // crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Column(
+                Expanded(
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Line total, not the unit price -- a food item can be
@@ -357,22 +457,27 @@ class _OrdersScreenState extends State<OrdersScreen>
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          dataAvaialable.unit ?? '',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontFamily: 'Inter',
-                            //sfontWeight: FontWeight.w800,
-                            color: Colors.grey,
+                        Flexible(
+                          child: Text(
+                            dataAvaialable.unit ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontFamily: 'Inter',
+                              //sfontWeight: FontWeight.w800,
+                              color: Colors.grey,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ],
+                  ),
                 ),
-                // const SizedBox(width: 8),
-                // const Spacer(),
-                Column(
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
@@ -391,16 +496,20 @@ class _OrdersScreenState extends State<OrdersScreen>
                       ],
                     ),
                     const SizedBox(height: 2),
-                    const Text(
-                      'Jara Market Store, Itam',
-                      style: TextStyle(
+                    Text(
+                      dropOffLabel(dataAvaialable.marketName),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         fontSize: 10,
                         fontFamily: 'Poppins',
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 SizedBox(
                   width: 57,
                   height: 29,
@@ -473,22 +582,25 @@ class _OrdersScreenState extends State<OrdersScreen>
                   ),
                 ),
                 const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      dataHistory.displayCustomer,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        fontFamily: 'Mont',
-                      ),
+                // These rows size to their data, so anything variable-length
+                // has to be able to shrink or a long value overflows the card.
+                Expanded(
+                  child: Text(
+                    dataHistory.displayCustomer,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Mont',
                     ),
-                  ],
+                  ),
                 ),
-                const Spacer(),
-                Row(
-                  //crossAxisAlignment: CrossAxisAlignment.end,
+                const SizedBox(width: 8),
+                // The ID is long too (ORD-XXXXXXXXXXXX); let it give way.
+                Flexible(
+                  child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text(
                       'Order ID:',
@@ -499,9 +611,12 @@ class _OrdersScreenState extends State<OrdersScreen>
                         color: Colors.grey,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
+                    const SizedBox(width: 3),
+                    Flexible(
+                      child: Text(
                       dataHistory.displayOrderId,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 10,
                         fontFamily: 'Inter',
@@ -509,20 +624,29 @@ class _OrdersScreenState extends State<OrdersScreen>
                         color: Colors.grey.shade700,
                       ),
                     ),
+                    ),
                   ],
+                  ),
                 ),
               ],
             ),
           ),
 
-          //const SizedBox(height: 8),
+          _orderTimeLine(
+            'Accepted',
+            dataHistory.vendorAt ?? parseServerTime(dataHistory.orderDate),
+            // Only work still being fulfilled has a clock running.
+            trailing: OrdersController.isFinished(dataHistory.status)
+                ? null
+                : _DeliveryCountdown(due: deliveryDueAt(dataHistory)),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               // crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Column(
+                Expanded(
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -550,22 +674,27 @@ class _OrdersScreenState extends State<OrdersScreen>
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          dataHistory.unit ?? '',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontFamily: 'Inter',
-                            //sfontWeight: FontWeight.w800,
-                            color: Colors.grey,
+                        Flexible(
+                          child: Text(
+                            dataHistory.unit ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontFamily: 'Inter',
+                              //sfontWeight: FontWeight.w800,
+                              color: Colors.grey,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ],
+                  ),
                 ),
-                // const SizedBox(width: 8),
-                // const Spacer(),
-                Column(
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
@@ -584,15 +713,18 @@ class _OrdersScreenState extends State<OrdersScreen>
                       ],
                     ),
                     const SizedBox(height: 2),
-                    const Text(
-                      'Jara Market Store, Itam',
-                      style: TextStyle(
+                    Text(
+                      dropOffLabel(dataHistory.marketName),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         fontSize: 10,
                         fontFamily: 'Poppins',
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
+                  ),
                 ),
               ],
             ),
@@ -657,6 +789,10 @@ class _OrdersScreenState extends State<OrdersScreen>
                           style: ElevatedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             backgroundColor: const Color(0xffE83C00),
+                            // The app theme's minimumSize is infinitely wide
+                            // (full-width buttons). Here the button has no
+                            // width limit, so that crashed every Active card.
+                            minimumSize: const Size(0, 29),
                           ),
                           child: const Text(
                             'Continue',
@@ -776,6 +912,76 @@ class _VoiceNotePlayerState extends State<_VoiceNotePlayer> {
                     color: Colors.white)),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// Live "16:42 left" badge for an order still being fulfilled. Ticks once a
+/// second from the delivery deadline, so every Active card shows the time
+/// actually remaining without opening the job.
+class _DeliveryCountdown extends StatefulWidget {
+  final DateTime? due;
+  const _DeliveryCountdown({required this.due});
+
+  @override
+  State<_DeliveryCountdown> createState() => _DeliveryCountdownState();
+}
+
+class _DeliveryCountdownState extends State<_DeliveryCountdown> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final due = widget.due;
+    if (due == null) return const SizedBox.shrink();
+    final left = due.difference(DateTime.now());
+    final over = left.inSeconds <= 0;
+    final colour = over
+        ? const Color(0xFFC62828)
+        : left.inMinutes < 5
+            ? const Color(0xFFB07400)
+            : const Color(0xFF1B7F3B);
+    final mm = left.inMinutes.toString().padLeft(2, '0');
+    final ss = (left.inSeconds % 60).toString().padLeft(2, '0');
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: colour.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colour.withValues(alpha: .35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.timer_outlined, size: 12, color: colour),
+          const SizedBox(width: 3),
+          Text(
+            over ? 'Time up' : '$mm:$ss left',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: colour,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }

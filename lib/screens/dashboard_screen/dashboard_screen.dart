@@ -10,7 +10,12 @@ import 'package:jara_vendor/screens/dashboard_screen/models/models.dart';
 import 'package:jara_vendor/utils/storage.dart';
 import '../../widgets/status_bar.dart';
 import '../orders_screen/orders_screen.dart';
+// Prefixed as well: this file's own `controller` hides the orders one.
+import '../orders_screen/orders_screen.dart' as orders;
+import '../orders_screen/controller/orders_controller.dart';
+import '../orders_screen/models/accepted_order.dart';
 import '../wallet_screen/wallet_screen.dart';
+import '../wallet_screen/withdraw_screen.dart';
 import '../profile_screen/profile_screen.dart';
 
 DashboardController controller = Get.put(DashboardController());
@@ -110,6 +115,7 @@ class HomeTab extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(child: _TopBar(controller: controller)),
+              const SliverToBoxAdapter(child: _ResumeJobBanner()),
               SliverToBoxAdapter(child: _WalletCard(data: data)),
               SliverToBoxAdapter(child: _SectionLabel(label: 'Overview')),
               SliverPadding(
@@ -329,7 +335,7 @@ class _TopBarState extends State<_TopBar> {
                             ),
                           ),
                           child: const Icon(
-                            Icons.person_outline_rounded,
+                            Icons.refresh_rounded,
                             color: Color(0xFFFF9800),
                             size: 18,
                           ),
@@ -575,6 +581,221 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
+// ── Job in progress ───────────────────────────────────────────────────────────
+
+/// Puts a job the vendor is part-way through in front of them as soon as
+/// Home opens -- after leaving the timer screen, or after the app was killed
+/// -- so getting back to it is one tap rather than a hunt through tabs.
+class _ResumeJobBanner extends StatefulWidget {
+  const _ResumeJobBanner();
+
+  @override
+  State<_ResumeJobBanner> createState() => _ResumeJobBannerState();
+}
+
+class _ResumeJobBannerState extends State<_ResumeJobBanner> {
+  /// Rows shown on Home before the rest go behind "View all".
+  static const _inlineLimit = 3;
+  static const _accent = Color(0xFFE65100);
+
+  @override
+  void initState() {
+    super.initState();
+    orders.controller.fetchAcceptedOrders();
+  }
+
+  Future<void> _open(AcceptedData job) async {
+    await Navigator.pushNamed(context, '/job-completed', arguments: job);
+    // Delivered or timed out while they were in there -- keep the list true.
+    orders.controller.fetchAcceptedOrders();
+  }
+
+  /// "12 min left", from the server's deadline; null if we don't have one.
+  static String? _timeLeft(AcceptedData job) {
+    final due = job.deliveryDeadline;
+    if (due == null) return null;
+    final mins = due.difference(DateTime.now()).inMinutes;
+    if (mins <= 0) return 'Time up';
+    return '$mins min left';
+  }
+
+  Widget _jobRow(AcceptedData job, {VoidCallback? beforeOpen}) {
+    final left = _timeLeft(job);
+    return InkWell(
+      onTap: () {
+        beforeOpen?.call();
+        _open(job);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    job.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF1A1A1A),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    job.displayOrderId,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF8D6E63),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (left != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                left,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: left == 'Time up' ? const Color(0xFFC62828) : _accent,
+                ),
+              ),
+            ],
+            const Icon(Icons.chevron_right, color: _accent),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAll(List<AcceptedData> jobs) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheetContext).size.height * 0.7,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text(
+                  '${jobs.length} jobs in progress',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: jobs.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, indent: 14, endIndent: 14),
+                  itemBuilder: (_, i) => _jobRow(
+                    jobs[i],
+                    beforeOpen: () => Navigator.of(sheetContext).pop(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      // Still to deliver -- a delivered job has nothing left to do here.
+      // Soonest deadline first: that's the one most at risk.
+      final jobs = orders.controller.acceptedData
+          .where((o) => !OrdersController.isFinished(o.status))
+          .toList()
+        ..sort((a, b) {
+          final da = a.deliveryDeadline, db = b.deliveryDeadline;
+          if (da == null && db == null) return 0;
+          if (da == null) return 1;
+          if (db == null) return -1;
+          return da.compareTo(db);
+        });
+      if (jobs.isEmpty) return const SizedBox.shrink();
+      final shown = jobs.take(_inlineLimit).toList();
+
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Material(
+          color: const Color(0xFFFFF3E0),
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                child: Row(
+                  children: [
+                    const Icon(Icons.timer_outlined, color: _accent, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        jobs.length == 1
+                            ? 'Job in progress'
+                            : '${jobs.length} jobs in progress',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: _accent,
+                        ),
+                      ),
+                    ),
+                    if (jobs.length > _inlineLimit)
+                      TextButton(
+                        onPressed: () => _showAll(jobs),
+                        style: TextButton.styleFrom(
+                          foregroundColor: _accent,
+                          padding: EdgeInsets.zero,
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text(
+                          'View all',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              for (final job in shown) _jobRow(job),
+              const SizedBox(height: 4),
+            ],
+          ),
+        ),
+      );
+    });
+  }
+}
+
 // ── Stats Grid ────────────────────────────────────────────────────────────────
 
 class _StatsGrid extends StatelessWidget {
@@ -614,23 +835,36 @@ class _StatsGrid extends StatelessWidget {
       ),
     ];
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: cards.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 1.55,
-      ),
-      // Counts are figures too -- the toggle hides the whole picture, not
-      // just the money.
-      itemBuilder: (_, i) => Obx(
-        () => _StatCard(
-          data: cards[i].withValue(controller.mask(cards[i].value)),
-        ),
-      ),
+    // Counts are figures too -- the toggle hides the whole picture, not
+    // just the money.
+    Widget card(_StatCardData c) => Obx(
+          () => _StatCard(data: c.withValue(controller.mask(c.value))),
+        );
+
+    // Rows of two rather than a fixed-aspect grid: an aspect ratio makes the
+    // card shorter on narrow phones and doesn't grow with the system font
+    // size, so the content overflowed. Here each card is as tall as its
+    // content, and IntrinsicHeight keeps the pair level.
+    return Column(
+      children: [
+        for (var i = 0; i < cards.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 10),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: card(cards[i])),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: i + 1 < cards.length
+                      ? card(cards[i + 1])
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -686,6 +920,7 @@ class _StatCard extends StatelessWidget {
             ),
             child: Icon(data.icon, color: data.iconColor, size: 16),
           ),
+          const SizedBox(height: 14),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -725,10 +960,12 @@ class _QuickActions extends StatelessWidget {
         route: AppRoutes.shopProfile,
       ),
       _QAData(label: 'Orders', icon: Icons.list_alt_rounded, route: '/orders'),
+      // Opened exactly as the wallet's Withdraw button does, so there is
+      // one withdrawal screen, not two that look and behave differently.
       _QAData(
         label: 'Withdraw',
         icon: Icons.credit_card_rounded,
-        route: '/withdraw-money',
+        onTap: () => Get.to(() => const WithdrawScreen()),
       ),
       _QAData(
         label: 'Profile',
@@ -743,7 +980,11 @@ class _QuickActions extends StatelessWidget {
             (a) => Expanded(
               child: GestureDetector(
                 onTap: () {
-                  if (a.route != null) Get.toNamed(a.route!);
+                  if (a.onTap != null) {
+                    a.onTap!();
+                  } else if (a.route != null) {
+                    Get.toNamed(a.route!);
+                  }
                 },
                 child: Column(
                   children: [
@@ -787,7 +1028,13 @@ class _QAData {
   final String label;
   final IconData icon;
   final String? route;
-  const _QAData({required this.label, required this.icon, this.route});
+  final VoidCallback? onTap;
+  const _QAData({
+    required this.label,
+    required this.icon,
+    this.route,
+    this.onTap,
+  });
 }
 
 // ── Recent Orders ─────────────────────────────────────────────────────────────

@@ -496,13 +496,17 @@ void main() async {
     showError(details.exception);
   };
 
-  runZonedGuarded(() => runApp(MyApp(initialRoute: initialRoute)), (
-    error,
-    stack,
-  ) {
+  // Uncaught async errors. This used to be runZonedGuarded around runApp, but
+  // the bindings are initialised at the top of main(), outside that zone, and
+  // Flutter flags the mismatch on every start. PlatformDispatcher catches the
+  // same errors without a second zone.
+  PlatformDispatcher.instance.onError = (error, stack) {
     myLog.log('Uncaught error: $error\n$stack');
     showError(error);
-  });
+    return true;
+  };
+
+  runApp(MyApp(initialRoute: initialRoute));
 
   // FCM permission + token run in the background after runApp fires.
   // They must never block runApp — they make network/dialog calls that can hang.

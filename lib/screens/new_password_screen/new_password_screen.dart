@@ -37,7 +37,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
             Text(
-              'We sent a one-time code to ${widget.email}. It expires after 15 minutes.',
+              'We sent a one-time code to ${widget.email}. It expires after 2 minutes.',
               style: TextStyle(fontSize: 14, color: Colors.grey.shade600, height: 1.4),
             ),
             const SizedBox(height: 28),
