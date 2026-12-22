@@ -11,6 +11,7 @@ import 'package:jara_vendor/screens/wallet_screen/receipt.dart';
 import 'dart:developer' as myLog;
 
 import 'package:overlay_kit/overlay_kit.dart';
+import 'package:jara_vendor/utils/app_feedback.dart';
 
 class WalletController extends GetxController {
   ApiClient apiService = ApiClient(const Duration(seconds: 60 * 5));
@@ -44,7 +45,12 @@ class WalletController extends GetxController {
     fetchTransactions();
   }
 
-  Future<void> fetchWallet() async {
+  /// Reload the balance.
+  ///
+  /// [announce] is false when this is a refresh the vendor did not ask for
+  /// -- after a withdrawal, say, where they have already been told what
+  /// happened and a "Wallet updated successfully" on top of it is noise.
+  Future<void> fetchWallet({bool announce = true}) async {
     isLoading.value = true;
 
     try {
@@ -53,12 +59,14 @@ class WalletController extends GetxController {
       if (response.statusCode == 200 || response.statusCode == 201) {
         isLoading.value = false;
         walletModel = walletModelFromJson(response.body);
-        Get.snackbar(
-          'Success',
-          'Wallet updated successfully',
-          colorText: Colors.white,
-          backgroundColor: Colors.green,
-        );
+        if (announce) {
+          Get.snackbar(
+            'Success',
+            'Wallet updated successfully',
+            colorText: Colors.white,
+            backgroundColor: Colors.green,
+          );
+        }
       } else {
         isLoading.value = false;
         myLog.log(jsonDecode(response.body));
@@ -135,12 +143,17 @@ class WalletController extends GetxController {
                 Receipt(singleTransactionData: singleTransactionData!),
           ),
         );
+      } else {
+        // Used to do nothing at all, so a failed lookup looked like a tap
+        // that didn't register.
+        AppFeedback.showApiError(response,
+            fallback: 'Could not open this transaction.');
       }
-      ;
     } catch (e) {
       isTransactionLoading1.value = false;
       OverlayLoadingProgress.stop();
       myLog.log(e.toString());
+      AppFeedback.showError(e, fallback: 'Could not open this transaction.');
     } finally {
       isTransactionLoading1.value = false;
       OverlayLoadingProgress.stop();

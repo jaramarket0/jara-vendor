@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'package:alert_info/alert_info.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -7,6 +6,7 @@ import 'package:get/get.dart';
 import 'dart:developer' as myLog;
 
 import 'package:jara_vendor/data/apiClient/apiClient.dart';
+import 'package:jara_vendor/utils/app_feedback.dart';
 
 // ─── Controller ─────────────────────────────────────────────────────────────
 
@@ -16,13 +16,35 @@ class PinController extends GetxController {
   RxBool isLoading = false.obs;
   RxString pinToken = ''.obs;
 
+  /// The last failure, shown inside the PIN sheet itself.
+  ///
+  /// A wrong PIN is not an error to shout about in an overlay -- the field
+  /// that is wrong is right there on screen. Showing it in the sheet also
+  /// removes the overlay call that used to throw and get mistaken for a
+  /// connection failure.
+  RxString lastError = ''.obs;
+
+  /// A response body is not always JSON. A 502 from the host arrives as an
+  /// HTML page, and decoding it threw -- straight into the catch that
+  /// reports "Network error", which is how an incorrect PIN and an unset
+  /// PIN both came back as one.
+  Map<String, dynamic> _decode(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  bool _ok(int code) => code == 200 || code == 201;
+
   /// Set a new 4-digit transaction PIN
   Future<bool> setPin(String pin, String confirmPin) async {
     isLoading.value = true;
     try {
       final res = await _api.setPin(pin, confirmPin);
-      final body = jsonDecode(res.body);
-      if (res.statusCode == 200 || res.statusCode == 201) {
+      final body = _decode(res.body);
+      if (_ok(res.statusCode)) {
         // Get.snackbar(
         //   'PIN Set',
         //   body['message'] ?? 'Transaction PIN set successfully.',
@@ -41,16 +63,17 @@ class PinController extends GetxController {
             ));
         return true;
       } else {
-        // _showError(body['message'] ?? 'Failed to set PIN.');
-        Get.defaultDialog(
-            title: 'Error',
-            content: Text(body['message'] ?? 'Failed to set PIN.'));
+        lastError.value = AppFeedback.messageFromResponse(res,
+            fallback: 'We could not set your PIN. Please try again.');
+        Get.defaultDialog(title: 'Error', content: Text(lastError.value));
         return false;
       }
     } catch (e) {
-      //_showError('Network error. Please try again.');
-      Get.defaultDialog(
-          title: 'Failed to set PIN.', content: Text(e.toString()));
+      // Only a genuine connection problem reaches here now, and the raw
+      // exception never goes on screen.
+      lastError.value = AppFeedback.friendlyMessage(e,
+          fallback: 'We could not set your PIN. Please try again.');
+      Get.defaultDialog(title: 'Error', content: Text(lastError.value));
       return false;
     } finally {
       isLoading.value = false;
@@ -60,25 +83,24 @@ class PinController extends GetxController {
   /// Verify PIN – returns pinToken string on success, empty string on fail
   Future<String> verifyPin(String pin, {bool remember = false}) async {
     isLoading.value = true;
-    myLog.log('Verifying PIN...$pin, remember: $remember');
+    lastError.value = '';
+    myLog.log('Verifying PIN, remember: $remember');
     try {
       final res = await _api.verifyPin(pin, remember: remember);
-      myLog.log('Verify PIN response: ${res.body}');
-      final body = jsonDecode(res.body);
-      if (res.statusCode == 200 || res.statusCode == 201) {
-        final token = body['data']?['pin_token'] ?? body['pin_token'] ?? '';
-        pinToken.value = token;
+      myLog.log('Verify PIN response: ${res.statusCode}');
+      final body = _decode(res.body);
+      if (_ok(res.statusCode)) {
+        pinToken.value = body['data']?['pin_token'] ?? body['pin_token'] ?? '';
         return pin; //token;
-      } else {
-        //_showError(body['message'] ?? 'Incorrect PIN. Please try again.');
-        AlertInfo.show(
-            typeInfo: TypeInfo.error,
-            context: Get.context!,
-            text: 'Incorrect PIN. Please try again.');
-        return '';
       }
+      // The server says which it is -- wrong PIN, or none set yet -- and
+      // those need different things from the vendor.
+      lastError.value = AppFeedback.messageFromResponse(res,
+          fallback: 'Incorrect PIN. Please try again.');
+      return '';
     } catch (e) {
-      _showError('Network error. Please try again.');
+      lastError.value = AppFeedback.friendlyMessage(e,
+          fallback: 'We could not check your PIN. Please try again.');
       return '';
     } finally {
       isLoading.value = false;
@@ -89,8 +111,8 @@ class PinController extends GetxController {
     isLoading.value = true;
     try {
       final res = await _api.requestPinReset();
-      final body = jsonDecode(res.body);
-      if (res.statusCode == 200 || res.statusCode == 201) {
+      final body = _decode(res.body);
+      if (_ok(res.statusCode)) {
         Get.snackbar(
           'Reset Requested',
           body['message'] ?? 'Check your email for a reset token.',
@@ -100,10 +122,12 @@ class PinController extends GetxController {
         );
         return true;
       }
-      _showError(body['message'] ?? 'Failed to request reset.');
+      _showError(AppFeedback.messageFromResponse(res,
+          fallback: 'We could not request a reset. Please try again.'));
       return false;
     } catch (e) {
-      _showError('Network error. Please try again.');
+      _showError(AppFeedback.friendlyMessage(e,
+          fallback: 'We could not request a reset. Please try again.'));
       return false;
     } finally {
       isLoading.value = false;
@@ -114,8 +138,8 @@ class PinController extends GetxController {
     isLoading.value = true;
     try {
       final res = await _api.resetPin(token, pin, confirmPin);
-      final body = jsonDecode(res.body);
-      if (res.statusCode == 200 || res.statusCode == 201) {
+      final body = _decode(res.body);
+      if (_ok(res.statusCode)) {
         Get.snackbar(
           'PIN Reset',
           body['message'] ?? 'Your PIN has been reset successfully.',
@@ -125,10 +149,12 @@ class PinController extends GetxController {
         );
         return true;
       }
-      _showError(body['message'] ?? 'Failed to reset PIN.');
+      _showError(AppFeedback.messageFromResponse(res,
+          fallback: 'We could not reset your PIN. Please try again.'));
       return false;
     } catch (e) {
-      _showError('Network error. Please try again.');
+      _showError(AppFeedback.friendlyMessage(e,
+          fallback: 'We could not reset your PIN. Please try again.'));
       return false;
     } finally {
       isLoading.value = false;
@@ -350,12 +376,29 @@ class _PinVerifySheetState extends State<_PinVerifySheet> {
     super.dispose();
   }
 
+  @override
+  void initState() {
+    super.initState();
+    _ctrl.lastError.value = '';
+  }
+
   Future<void> _submit() async {
-    if (_pin.length < 4) return;
+    if (_pin.length < 4) {
+      _ctrl.lastError.value = 'Enter all four digits.';
+      return;
+    }
     final token = await _ctrl.verifyPin(_pin);
-    myLog.log('PIN verification result: $token');
     if (token.isNotEmpty && mounted) {
       Navigator.of(context).pop(token);
+      return;
+    }
+    // Wrong PIN: clear the boxes so the next attempt starts clean, and put
+    // the cursor back in the first one.
+    if (mounted) {
+      for (final c in _ctrl4) {
+        c.clear();
+      }
+      _focus.first.requestFocus();
     }
   }
 
@@ -403,7 +446,28 @@ class _PinVerifySheetState extends State<_PinVerifySheet> {
           ),
           const SizedBox(height: 12),
           _PinRow(controllers: _ctrl4, focusNodes: _focus, obscure: _obscure),
-          const SizedBox(height: 32),
+          Obx(() => _ctrl.lastError.value.isEmpty
+              ? const SizedBox(height: 32)
+              : Padding(
+                  padding: const EdgeInsets.only(top: 14, bottom: 14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.error_outline_rounded,
+                          size: 18, color: Color(0xFFDC2626)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _ctrl.lastError.value,
+                          style: const TextStyle(
+                              fontSize: 13,
+                              height: 1.35,
+                              color: Color(0xFFDC2626)),
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
           Obx(() => _ctrl.isLoading.value
               ? const CircularProgressIndicator(color: Color(0xFFFFAA00))
               : SizedBox(

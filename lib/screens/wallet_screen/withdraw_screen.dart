@@ -123,6 +123,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:jara_vendor/data/apiClient/apiClient.dart';
 import 'package:jara_vendor/screens/profile_screen/pinScreen.dart';
+import 'package:jara_vendor/screens/wallet_screen/controller/wallet_controller.dart';
 import 'package:jara_vendor/utils/app_feedback.dart';
 // import 'package:jara_market/screens/profile_screen/pinScreen.dart';
 // import 'package:jara_market/services/api_service.dart';
@@ -469,7 +470,17 @@ class WithdrawScreen extends StatelessWidget {
                             if (pinToken.isEmpty) return;
 
                             final success = await ctrl.transfer(pinToken);
-                            if (success && context.mounted) Get.back();
+                            if (!success) return;
+                            // Go back to a balance that reflects the
+                            // withdrawal. Without this the vendor returns
+                            // to the figure from before it, which reads as
+                            // the money never having left.
+                            if (Get.isRegistered<WalletController>()) {
+                              final wallet = Get.find<WalletController>();
+                              await wallet.fetchWallet(announce: false);
+                              await wallet.fetchTransactions();
+                            }
+                            if (context.mounted) Get.back();
                           },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFFFAA00),
