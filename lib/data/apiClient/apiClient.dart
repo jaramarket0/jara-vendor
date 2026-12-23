@@ -1798,6 +1798,36 @@ class ApiClient extends GetConnect {
 ApiClient apiClient = ApiClient(API_TIMEOUT_DURATION);
 
 final AuthHttpClient authHttpClient = AuthHttpClient(
+  // Renew rather than sign out. The refresh token was being saved at login
+  // and then never used by anything, so every session ended hard when the
+  // access token expired and the vendor had to log in again.
+  refreshToken: () async {
+    final prefs = await SharedPreferences.getInstance();
+    final refresh = prefs.getString('refreshToken') ?? '';
+    if (refresh.isEmpty) return null;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('https://api.jaramarket.com.ng/api/jaram/token/refresh'),
+            headers: const {
+              'Content-Type': 'application/json; charset=UTF-8',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({'refresh': refresh}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) return null;
+      final body = jsonDecode(res.body);
+      if (body is! Map) return null;
+      final token = (body['access'] ?? body['access_token'] ?? '').toString();
+      if (token.isEmpty) return null;
+      await prefs.setString('token', token);
+      return token;
+    } catch (_) {
+      // Offline, or the refresh token has expired too.
+      return null;
+    }
+  },
   onUnauthenticated: (code) async {
     await dataBase.clearAuthSession();
     if (Get.currentRoute != AppRoutes.login) {
